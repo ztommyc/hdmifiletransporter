@@ -325,7 +325,6 @@ impl<'a> StreamDecoder<'a> {
     /// Reassemble and write straight to a writer, avoiding a second full-size
     /// copy of the output in memory.
     pub fn write_to<W: std::io::Write>(self, writer: &mut W) -> Result<(), String> {
-        use std::io::Write as _;
         let expected = self
             .total_bytes
             .ok_or_else(|| "Instruction not found while extracting data from video".to_string())?;

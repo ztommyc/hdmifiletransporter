@@ -84,22 +84,22 @@ mod videoframe_stub;
 // entry points into this module's scope, so no separate private `use` is needed.
 #[cfg(feature = "opencv-backend")]
 pub use crate::extractionlogics::{
-    extract_streaming, extract_streaming_to_file, frames_to_data, register_frame,
+    data_to_files, extract_streaming, extract_streaming_to_file, frames_to_data, register_frame,
     video_to_frames, StreamDecoder,
 };
 #[cfg(not(feature = "opencv-backend"))]
 pub use crate::extractionlogics_stub::{
-    extract_streaming, extract_streaming_to_file, frames_to_data, video_to_frames,
+    data_to_files, extract_streaming, extract_streaming_to_file, frames_to_data, video_to_frames,
 };
 pub use crate::injectionextraction::{content_cell_xy, frame_capacity, HEADER_BITS};
 #[cfg(feature = "opencv-backend")]
 pub use crate::injectionlogics::{
-    bytes_per_frame_for, create_starting_frame, data_to_frames, encode_data_frame,
+    bytes_per_frame_for, create_starting_frame, data_to_frames, encode_data_frame, file_to_data,
     frames_to_video, inject_file_streaming, inject_streaming, page_payload, FramePayloadReader,
 };
 #[cfg(not(feature = "opencv-backend"))]
 pub use crate::injectionlogics_stub::{
-    create_starting_frame, data_to_frames, frames_to_video, inject_file_streaming,
+    create_starting_frame, data_to_frames, file_to_data, frames_to_video, inject_file_streaming,
     inject_streaming,
 };
 pub use crate::instructionlogics::{FrameHeader, FrameType, Instruction};

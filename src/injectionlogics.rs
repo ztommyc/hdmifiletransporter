@@ -383,7 +383,7 @@ fn open_video_writer(
     let fourcc = VideoWriter::fourcc('F', 'F', 'V', '1')
         .map_err(|error| format!("Unable to build the fourcc code: {:?}", error))?;
 
-    let mut video = VideoWriter::new(
+    let video = VideoWriter::new(
         options.output_video_file.as_str(),
         fourcc,
         options.fps.into(),
