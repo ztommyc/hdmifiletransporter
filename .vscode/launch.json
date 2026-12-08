@@ -1,0 +1,188 @@
+{
+  // Use IntelliSense to learn about possible attributes.
+  // Hover to view descriptions of existing attributes.
+  // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "lldb",
+      "request": "launch",
+      "name": "Unit tests library",
+      "cargo": {
+        "args": ["test", "--no-run", "--lib", "--package=hdmifiletransporter"],
+        "filter": {
+          "name": "hdmifiletransporter",
+          "kind": "lib"
+        }
+      },
+      "args": [],
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "type": "lldb",
+      "request": "launch",
+      "name": "Single Unit test Selected",
+      "cargo": {
+        "args": ["test", "--no-run"],
+        "filter": {
+          "name": "hdmifiletransporter",
+          "kind": "lib"
+        }
+      },
+      "args": ["${selectedText}"],
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "type": "lldb",
+      "request": "launch",
+      "name": "Single Unit test Hardcoded",
+      "cargo": {
+        "args": ["test", "--no-run"],
+        "filter": {
+          "name": "hdmifiletransporter",
+          "kind": "lib"
+        }
+      },
+      "args": ["test_frame_to_data_method_bw_pagination"],
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "type": "lldb",
+      "request": "launch",
+      "name": "Inject 'hdmifiletransporter'",
+      "cargo": {
+        "args": [
+          "build",
+          "--bin=hdmifiletransporter",
+          "--package=hdmifiletransporter"
+        ],
+        "filter": {
+          "name": "hdmifiletransporter",
+          "kind": "bin"
+        }
+      },
+      "args": [
+        "-m",
+        "inject",
+        "-i",
+        "testAssets/text2.txt",
+        "-o",
+        "outputs/out1.mp4",
+        "--fps",
+        "30",
+        "--height",
+        "1080",
+        "--width",
+        "1920",
+        "--size",
+        "1",
+        "-a",
+        "bw"
+      ],
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "type": "lldb",
+      "request": "launch",
+      "name": "Extract 'hdmifiletransporter'",
+      "cargo": {
+        "args": [
+          "build",
+          "--bin=hdmifiletransporter",
+          "--package=hdmifiletransporter"
+        ],
+        "filter": {
+          "name": "hdmifiletransporter",
+          "kind": "bin"
+        }
+      },
+      "args": [
+        "-m",
+        "extract",
+        "-i",
+        "outputs/out1.mp4",
+        "-o",
+        "outputs/text2.txt",
+        "--fps",
+        "30",
+        "--height",
+        "1080",
+        "--width",
+        "1920",
+        "--size",
+        "10",
+        "-a",
+        "bw",
+        "-p",
+        "true"
+      ],
+      "cwd": "${workspaceFolder}"
+    },
+    // {
+    //   "type": "lldb",
+    //   "request": "launch",
+    //   "name": "Debug unit tests in executable 'hdmifiletransporter'",
+    //   "cargo": {
+    //     "args": [
+    //       "test",
+    //       "--no-run",
+    //       "--bin=hdmifiletransporter",
+    //       "--package=hdmifiletransporter"
+    //     ],
+    //     "filter": {
+    //       "name": "hdmifiletransporter",
+    //       "kind": "bin"
+    //     }
+    //   },
+    //   "args": [],
+    //   "cwd": "${workspaceFolder}"
+    // },
+    {
+      "type": "lldb",
+      "request": "launch",
+      "name": "Debug benchmark 'benchmark'",
+      "cargo": {
+        "args": [
+          "test",
+          "--no-run",
+          "--bench=benchmark",
+          "--package=hdmifiletransporter"
+        ],
+        "filter": {
+          "name": "benchmark",
+          "kind": "bench"
+        }
+      },
+      "args": [],
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "type": "lldb",
+      "request": "launch",
+      "name": "Tool 'colorframe'",
+      "cargo": {
+        "args": ["build", "--bin=colorframe", "--package=hdmifiletransporter"],
+        "filter": {
+          "name": "colorframe",
+          "kind": "bin"
+        }
+      },
+      "args": [],
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "type": "lldb",
+      "request": "launch",
+      "name": "Tool 'diagonal'",
+      "cargo": {
+        "args": ["build", "--bin=diagonal", "--package=hdmifiletransporter"],
+        "filter": {
+          "name": "diagonal",
+          "kind": "bin"
+        }
+      },
+      "args": [],
+      "cwd": "${workspaceFolder}"
+    }
+  ]
+}

@@ -1,0 +1,122 @@
+# Offline build verification for the streaming refactor.
+#
+# Runs entirely on a GitHub-hosted runner: no tokens, no secrets, no codecov,
+# no external services. It installs the same OpenCV/libclang packages as the
+# upstream CI (.github/workflows/rust.yml), then compiles and tests every
+# target. All output (including compiler errors) is captured in
+# build-report.txt and uploaded even when a step fails, so the log can be
+# downloaded and handed back for fixing.
+name: Verify Streaming Build
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+  RUST_BACKTRACE: 1
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+
+      # opencv 0.98 uses bindgen, which needs libclang; VideoWriter needs the
+      # OpenCV ffmpeg backend shipped in libopencv-dev. This is exactly the
+      # package set used by the upstream CI, known to work on this image.
+      - name: Install OpenCV and libclang
+        run: |
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y -o Acquire::Retries=3 \
+            libopencv-dev clang libclang-dev cmake pkg-config
+
+      - name: Cache cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      # Keep going after a failure so one run produces the complete diagnostic
+      # set instead of stopping at the first error. FAIL drives the job result.
+      - name: Compile, test, and capture a full report
+        shell: bash
+        run: |
+          set +e
+          R=build-report.txt
+          : > "$R"
+
+          log() { printf '\n===== %s =====\n' "$1" | tee -a "$R"; }
+
+          run_step() {
+            label="$1"; shift
+            log "$label"
+            "$@" 2>&1 | tee -a "$R"
+            rc=${PIPESTATUS[0]}
+            printf 'EXIT[%s]=%s\n' "$label" "$rc" | tee -a "$R"
+            if [ "$rc" -ne 0 ]; then FAIL=1; fi
+          }
+
+          FAIL=0
+          log "environment"
+          {
+            echo "runner: $(uname -a)"
+            rustc --version
+            cargo --version
+            printf 'opencv: '
+            pkg-config --modversion opencv4 || echo "(not found)"
+            clang --version | head -1
+          } 2>&1 | tee -a "$R"
+
+          run_step "cargo check --all-targets" cargo check --all-targets
+          run_step "cargo test" cargo test -- --nocapture
+          run_step "cargo build --release" cargo build --release
+          run_step "cargo check --no-default-features" cargo check --no-default-features
+          run_step "cargo doc --no-default-features" cargo doc --no-deps --no-default-features
+
+          log "summary"
+          if [ "$FAIL" -eq 0 ]; then
+            printf 'ALL CHECKS PASSED\n' | tee -a "$R"
+          else
+            printf 'SOME CHECKS FAILED - see EXIT[...] lines and the cargo output above\n' | tee -a "$R"
+          fi
+          exit "$FAIL"
+
+      # Read-only grep into the job summary (never appends to the same file).
+      - name: Write job summary
+        if: always()
+        run: |
+          {
+            echo "## Streaming build verification"
+            echo '```'
+            grep '^EXIT\[' build-report.txt || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload build report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-report
+          path: build-report.txt
+          if-no-files-found: warn
+
+      - name: Upload Linux binaries
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-binaries
+          path: |
+            target/release/hdmifiletransporter
+            target/release/benchmark
+            target/release/colorframe
+            target/release/diagonal
+          if-no-files-found: warn
+          retention-days: 14
