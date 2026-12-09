@@ -3,9 +3,16 @@
 # Runs entirely on a GitHub-hosted runner: no tokens, no secrets, no codecov,
 # no external services. It installs the same OpenCV/libclang packages as the
 # upstream CI (.github/workflows/rust.yml), then compiles and tests every
-# target. All output (including compiler errors) is captured in
-# build-report.txt and uploaded even when a step fails, so the log can be
-# downloaded and handed back for fixing.
+# target.
+#
+# v2 changes (after a 45-minute hang on the environment-setup steps):
+#   * build-report.txt is created in the FIRST step, so a hang before the
+#     compile step still leaves a downloadable diagnostic.
+#   * every step has its own timeout; apt and each cargo command also have a
+#     hard `timeout` so a stalled network / hung test cannot consume the whole
+#     job budget.
+#   * section headers carry UTC timestamps, making the last completed step
+#     obvious from the report or the job summary.
 name: Verify Streaming Build
 
 on:
@@ -23,51 +30,77 @@ env:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Normal run is ~2 minutes. Fail fast instead of burning 45 minutes.
+    timeout-minutes: 20
 
     steps:
+      # Created before anything that can hang, so `Upload build report`
+      # always has something to attach even when the job is cancelled.
+      - name: Init report
+        run: |
+          {
+            echo "===== job started $(date -u +%FT%TZ) ====="
+            echo "runner: $(uname -a)"
+            echo "workflow: ${{ github.workflow }} / run ${{ github.run_id }}"
+            echo "commit: ${{ github.sha }}"
+          } > build-report.txt
+
+      # v5 targets Node 24 (the upstream CI already uses it); v4 emitted a
+      # "Node.js 20 is deprecated / forced to Node.js 24" warning on this image.
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
+        timeout-minutes: 5
 
       - name: Install Rust (stable)
         uses: dtolnay/rust-toolchain@stable
+        timeout-minutes: 8
 
-      # opencv 0.98 uses bindgen, which needs libclang; VideoWriter needs the
-      # OpenCV ffmpeg backend shipped in libopencv-dev. This is exactly the
-      # package set used by the upstream CI, known to work on this image.
+      # opencv 0.98 uses bindgen (needs libclang); VideoWriter needs the ffmpeg
+      # backend in libopencv-dev. Bound the apt calls: an unreachable mirror is
+      # the most likely cause of a job that hangs before the compile step.
       - name: Install OpenCV and libclang
+        timeout-minutes: 10
         run: |
-          sudo apt-get update -o Acquire::Retries=3
-          sudo apt-get install -y -o Acquire::Retries=3 \
+          echo "===== apt started $(date -u +%FT%TZ) =====" >> build-report.txt
+          timeout 540 sudo apt-get update \
+            -o Acquire::Retries=3 -o Acquire::http::Timeout=30
+          timeout 540 sudo apt-get install -y --no-install-recommends \
+            -o Acquire::Retries=3 -o Acquire::http::Timeout=30 \
             libopencv-dev clang libclang-dev cmake pkg-config
+          echo "===== apt finished $(date -u +%FT%TZ) =====" >> build-report.txt
 
       - name: Cache cargo artifacts
         uses: Swatinem/rust-cache@v2
+        timeout-minutes: 5
 
       # Keep going after a failure so one run produces the complete diagnostic
       # set instead of stopping at the first error. FAIL drives the job result.
       - name: Compile, test, and capture a full report
+        timeout-minutes: 15
         shell: bash
         run: |
           set +e
           R=build-report.txt
-          : > "$R"
 
-          log() { printf '\n===== %s =====\n' "$1" | tee -a "$R"; }
+          log() {
+            printf '\n===== %s @ %s =====\n' "$1" "$(date -u +%FT%TZ)" | tee -a "$R"
+          }
 
           run_step() {
             label="$1"; shift
             log "$label"
-            "$@" 2>&1 | tee -a "$R"
+            timeout 240 "$@" 2>&1 | tee -a "$R"
             rc=${PIPESTATUS[0]}
             printf 'EXIT[%s]=%s\n' "$label" "$rc" | tee -a "$R"
+            if [ "$rc" -eq 124 ]; then
+              printf 'TIMEOUT[%s]\n' "$label" | tee -a "$R"
+            fi
             if [ "$rc" -ne 0 ]; then FAIL=1; fi
           }
 
           FAIL=0
           log "environment"
           {
-            echo "runner: $(uname -a)"
             rustc --version
             cargo --version
             printf 'opencv: '
@@ -85,7 +118,7 @@ jobs:
           if [ "$FAIL" -eq 0 ]; then
             printf 'ALL CHECKS PASSED\n' | tee -a "$R"
           else
-            printf 'SOME CHECKS FAILED - see EXIT[...] lines and the cargo output above\n' | tee -a "$R"
+            printf 'SOME CHECKS FAILED - see EXIT[...] and TIMEOUT[...] lines above\n' | tee -a "$R"
           fi
           exit "$FAIL"
 
@@ -96,7 +129,8 @@ jobs:
           {
             echo "## Streaming build verification"
             echo '```'
-            grep '^EXIT\[' build-report.txt || true
+            grep -E '^=====|^EXIT\[|^TIMEOUT\[|^ALL CHECKS|^SOME CHECKS' \
+              build-report.txt || echo "(build-report.txt missing)"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
